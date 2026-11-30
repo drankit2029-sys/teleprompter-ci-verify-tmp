@@ -1,0 +1,164 @@
+name: Ruthless Cross-API & Resolution Matrix
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests (all flavors)
+        run: ./gradlew :app:testDebugUnitTest --console=plain
+      - name: Lint baseDebug
+        run: ./gradlew :app:lintBaseDebug --console=plain
+      - name: Assemble baseDebug & agentOneDebug
+        run: ./gradlew :app:assembleBaseDebug :app:assembleAgentOneDebug --console=plain
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-base-debug
+          path: app/build/outputs/apk/base/debug/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-agentone-debug
+          path: app/build/outputs/apk/agentOne/debug/
+
+  api-matrix:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        api-level: [28, 29, 30, 31, 33, 34, 35, 36]
+    name: api-${{ matrix.api-level }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-base-debug
+          path: ci-artifacts/base
+      - name: Install OpenCode CLI
+        run: npm install -g @opencode/cli && opencode --version
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run ruthless verification + OpenCode audit (API ${{ matrix.api-level }})
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: default
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set +e
+            mkdir -p ci-reports/api-${{ matrix.api-level }}
+            python3 scripts/ruthless_verify.py \
+              --serial emulator-5554 \
+              --label api-${{ matrix.api-level }} \
+              --adb adb \
+              --apk ci-artifacts/base/app-base-debug.apk \
+              --out ci-reports/api-${{ matrix.api-level }} \
+              --test-external-display
+            VERIFY_RC=$?
+            opencode run -m opencode/hy4-flash-free --auto \
+              "You are QA auditor on Android API ${{ matrix.api-level }} (emulator-5554 live via adb). Read FEATURE_INVENTORY.md, ci-reports/api-${{ matrix.api-level }}/REPORT.md, ci-reports/api-${{ matrix.api-level }}/layout_warnings.json, and logcat.txt. Inspect any FAIL/SKIP or layout warnings on the live emulator using adb + uiautomator dump, test PDF import or edge-case stage/overlay gestures, and write a concise ruthless audit to ci-reports/api-${{ matrix.api-level }}/OPENCODE_AUDIT.md." \
+              > ci-reports/api-${{ matrix.api-level }}/opencode_stdout.log 2>&1 || echo "opencode exit $?" >> ci-reports/api-${{ matrix.api-level }}/opencode_stdout.log
+            exit $VERIFY_RC
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-api-${{ matrix.api-level }}
+          path: ci-reports/api-${{ matrix.api-level }}/
+
+  resolution-matrix:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include:
+          - { name: compact-320dp,          width: 480,  height: 800,  density: 240, a11y: false }
+          - { name: small-360dp,            width: 720,  height: 1280, density: 320, a11y: false }
+          - { name: tall-phone,             width: 1080, height: 2340, density: 420, a11y: false }
+          - { name: foldable-1x1,           width: 2106, height: 2106, density: 390, a11y: false }
+          - { name: foldable-folded-9x16,   width: 1053, height: 1872, density: 390, a11y: false }
+          - { name: foldable-4x3,           width: 2688, height: 2016, density: 420, a11y: false }
+          - { name: foldable-folded-10x16,  width: 1260, height: 2016, density: 420, a11y: false }
+          - { name: tablet-7,               width: 1200, height: 1920, density: 213, a11y: false }
+          - { name: tablet-10,              width: 1600, height: 2560, density: 240, a11y: false }
+          - { name: desktop-1080p,          width: 1920, height: 1080, density: 160, a11y: false }
+          - { name: a11y-2x-rtl,            width: 1080, height: 1920, density: 420, a11y: true  }
+    name: form-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-agentone-debug
+          path: ci-artifacts/agentOne
+      - name: Install OpenCode CLI
+        run: npm install -g @opencode/cli && opencode --version
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run ruthless verification + OpenCode audit (${{ matrix.name }})
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set +e
+            mkdir -p ci-reports/${{ matrix.name }}
+            EXTRA_FLAGS=""
+            if [ "${{ matrix.a11y }}" = "true" ]; then
+              EXTRA_FLAGS="--test-a11y-rtl --test-external-display"
+            fi
+            python3 scripts/ruthless_verify.py \
+              --serial emulator-5554 \
+              --label ${{ matrix.name }} \
+              --adb adb \
+              --apk ci-artifacts/agentOne/app-agentOne-debug.apk \
+              --out ci-reports/${{ matrix.name }} \
+              --width ${{ matrix.width }} \
+              --height ${{ matrix.height }} \
+              --density ${{ matrix.density }} \
+              $EXTRA_FLAGS
+            VERIFY_RC=$?
+            opencode run -m opencode/hy4-flash-free --auto \
+              "You are QA auditor on form factor ${{ matrix.name }} (${{ matrix.width }}x${{ matrix.height }} @${{ matrix.density }}dpi, API 34, emulator-5554 live via adb). Read FEATURE_INVENTORY.md, ci-reports/${{ matrix.name }}/REPORT.md, ci-reports/${{ matrix.name }}/layout_warnings.json, and logcat.txt. Inspect any FAIL/SKIP or layout clipping/overlap on the live emulator using adb + uiautomator dump (in both portrait and landscape), and write a concise ruthless audit to ci-reports/${{ matrix.name }}/OPENCODE_AUDIT.md." \
+              > ci-reports/${{ matrix.name }}/opencode_stdout.log 2>&1 || echo "opencode exit $?" >> ci-reports/${{ matrix.name }}/opencode_stdout.log
+            exit $VERIFY_RC
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-${{ matrix.name }}
+          path: ci-reports/${{ matrix.name }}/

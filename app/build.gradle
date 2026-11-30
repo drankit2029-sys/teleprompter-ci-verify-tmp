@@ -1,0 +1,215 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.compose.compiler)
+    id 'io.github.takahirom.roborazzi'
+}
+
+// AdMob credentials come from the environment so production IDs never live in git.
+// Debug builds always use Google's official test units (safe for development and
+// emulator testing); release builds require the real IDs and fail otherwise.
+def testAdmobAppId = 'ca-app-pub-3940256099942544~3347511713'
+def testAdmobBannerId = 'ca-app-pub-3940256099942544/9214589741'
+def testAdmobInterstitialId = 'ca-app-pub-3940256099942544/1033173712'
+def envAdmobAppId = (System.getenv('TELEPROMPTER_APP_ID') ?: '').trim()
+def envAdmobBannerId = (System.getenv('TELEPROMPTER_BANNER') ?: '').trim()
+def envAdmobInterstitialId = (System.getenv('TELEPROMPTER_INTERSTITIAL') ?: '').trim()
+def hasProductionAds =
+    envAdmobAppId &&
+        !envAdmobAppId.contains('3940256099942544') &&
+        envAdmobBannerId &&
+        envAdmobInterstitialId
+def releaseAdmobAppId = hasProductionAds ? envAdmobAppId : testAdmobAppId
+def releaseAdmobBannerId = hasProductionAds ? envAdmobBannerId : testAdmobBannerId
+def releaseAdmobInterstitialId = hasProductionAds ? envAdmobInterstitialId : testAdmobInterstitialId
+
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
+android {
+    namespace = 'com.accessoryTools.teleprompter'
+    compileSdk = 37
+    // API 37 is shipped as a minor-versioned SDK (android-37.1).
+    compileSdkMinor = 1
+    buildToolsVersion = '37.0.0'
+
+    flavorDimensions 'agent'
+    productFlavors {
+        base {
+            dimension 'agent'
+        }
+        agentOne {
+            dimension 'agent'
+            applicationIdSuffix '.agent1'
+            buildConfigField 'boolean', 'AD_FREE', 'true'
+        }
+        agentTwo {
+            dimension 'agent'
+            applicationIdSuffix '.agent2'
+            buildConfigField 'boolean', 'AD_FREE', 'true'
+        }
+        agentThree {
+            dimension 'agent'
+            applicationIdSuffix '.agent3'
+            buildConfigField 'boolean', 'AD_FREE', 'true'
+        }
+        agentFour {
+            dimension 'agent'
+            applicationIdSuffix '.agent4'
+            buildConfigField 'boolean', 'AD_FREE', 'true'
+        }
+    }
+
+    defaultConfig {
+        applicationId = 'com.accessoryTools.teleprompter'
+        minSdk = 28
+        targetSdk = 37
+        versionCode = 2
+        versionName = '2.0.0'
+        // Screenshot/verification builds (the agent flavors) run ad-free so
+        // captures of the app are clean. The base flavor keeps ads.
+        buildConfigField 'boolean', 'AD_FREE', 'false'
+        // Safe defaults: Google's official test units. The release build type
+        // overrides these with the environment-provided production IDs.
+        buildConfigField 'String', 'ADMOB_APP_ID', "\"$testAdmobAppId\""
+        buildConfigField 'String', 'ADMOB_BANNER_ID', "\"$testAdmobBannerId\""
+        buildConfigField 'String', 'ADMOB_INTERSTITIAL_ID', "\"$testAdmobInterstitialId\""
+        manifestPlaceholders = [admobAppId: testAdmobAppId]
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                storeFile rootProject.file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            // Never use production ad units in debug builds: development taps
+            // would count as invalid traffic.
+            buildConfigField 'String', 'ADMOB_APP_ID', "\"$testAdmobAppId\""
+            buildConfigField 'String', 'ADMOB_BANNER_ID', "\"$testAdmobBannerId\""
+            buildConfigField 'String', 'ADMOB_INTERSTITIAL_ID', "\"$testAdmobInterstitialId\""
+            manifestPlaceholders = [admobAppId: testAdmobAppId]
+        }
+        release {
+            buildConfigField 'String', 'ADMOB_APP_ID', "\"$releaseAdmobAppId\""
+            buildConfigField 'String', 'ADMOB_BANNER_ID', "\"$releaseAdmobBannerId\""
+            buildConfigField 'String', 'ADMOB_INTERSTITIAL_ID', "\"$releaseAdmobInterstitialId\""
+            manifestPlaceholders = [admobAppId: releaseAdmobAppId]
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.release
+        }
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // Required by the Compose preview test task on this AGP version.
+    testOptions {
+        unitTests.includeAndroidResources = true
+    }
+
+    lint {
+        lintConfig file("$rootDir/lint.xml")
+        // check.sh is the fast loop: run the API-compatibility checks declared
+        // in lint.xml. Use -PfullLint=true for a complete lint pass before
+        // checkpoints or release builds.
+        if (project.findProperty("fullLint") != "true") {
+            checkOnly.addAll(['NewApi', 'InlinedApi', 'OldTargetApi'])
+        }
+        checkTestSources = false
+        checkGeneratedSources = false
+        abortOnError true
+        checkReleaseBuilds true
+        warningsAsErrors false
+    }
+}
+
+// The agent flavors exist only for screenshot/verification builds; never ship
+// them as release artifacts.
+androidComponents {
+    beforeVariants(selector().all()) { variantBuilder ->
+        def agentFlavor = variantBuilder.productFlavors.any { it.second.startsWith('agent') }
+        if (agentFlavor && variantBuilder.buildType == 'release') {
+            variantBuilder.enable = false
+        }
+    }
+}
+
+// Hard gate: a release build must have production AdMob IDs and an upload key.
+gradle.taskGraph.whenReady { graph ->
+    def releaseBuild =
+        graph.allTasks.any { task ->
+            task.name == 'assembleBaseRelease' || task.name == 'bundleBaseRelease'
+        }
+    if (releaseBuild) {
+        if (!hasProductionAds) {
+            throw new GradleException(
+                'Release build requires TELEPROMPTER_APP_ID, TELEPROMPTER_BANNER and ' +
+                    'TELEPROMPTER_INTERSTITIAL environment variables with production AdMob IDs.',
+            )
+        }
+        if (!keystorePropertiesFile.exists()) {
+            throw new GradleException(
+                'Release build requires keystore.properties (storeFile, storePassword, ' +
+                    'keyAlias, keyPassword) pointing at the upload keystore.',
+            )
+        }
+    }
+}
+
+// With product flavors AGP generates only flavor-qualified unit-test tasks.
+// Keep the conventional :app:testDebugUnitTest entry point working for CI.
+tasks.register('testDebugUnitTest') {
+    group = 'verification'
+    description = 'Runs unit tests for every debug flavor.'
+    dependsOn 'testBaseDebugUnitTest',
+        'testAgentOneDebugUnitTest',
+        'testAgentTwoDebugUnitTest',
+        'testAgentThreeDebugUnitTest',
+        'testAgentFourDebugUnitTest'
+}
+
+dependencies {
+    implementation libs.androidx.core.ktx
+    implementation libs.androidx.lifecycle.runtime.ktx
+    implementation libs.androidx.activity.compose
+    implementation libs.androidx.navigation.compose
+    implementation libs.androidx.datastore.preferences
+    implementation platform(libs.androidx.compose.bom)
+    implementation libs.androidx.compose.ui
+    implementation libs.androidx.compose.ui.graphics
+    implementation libs.androidx.compose.ui.tooling.preview
+    implementation libs.androidx.compose.material3
+    implementation libs.androidx.compose.material.icons.core
+    implementation libs.play.services.ads
+    implementation libs.user.messaging.platform
+
+    testImplementation libs.junit
+    // Real org.json implementation for JVM storage/JSON tests (android.jar stubs throw).
+    testImplementation 'org.json:json:20240303'
+    // Emulator-free screen capture: Robolectric Native Graphics + Roborazzi.
+    // Builds/tests still run on the VM only.
+    testImplementation 'org.robolectric:robolectric:4.16'
+    testImplementation 'io.github.takahirom.roborazzi:roborazzi:1.79.0'
+    testImplementation 'io.github.takahirom.roborazzi:roborazzi-compose:1.79.0'
+    testImplementation 'io.github.takahirom.roborazzi:roborazzi-core:1.79.0'
+    testImplementation 'androidx.compose.ui:ui-test-junit4'
+}

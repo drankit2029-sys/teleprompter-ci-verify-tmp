@@ -1,0 +1,3 @@
+- 2026-11-29T10:48:42Z — SUCCESS device=100.82.141.117:5555 hash=c0c6c298b0a3fde568fbdef6a9888fff6fd3b3f2bc6dc996197ae541b52770f8 signer=SHA-256 version=versionName=2.0.0 installed=Success
+- 2026-11-29T13:26:38Z — SUCCESS device=100.82.141.117:5555 hash=50cdd2ad6a198d13909bff0b3e633a9e7140b7695383138e9561ef6338251c93 signer=SHA-256 version=versionName=2.0.0
+- 2026-11-30T07:47:30Z — SUCCESS device=100.82.141.117:5555 hash=6b6db3c3fe80bfbd6c78c6c69f9967fa66228f842bc7f32da6a01455f0d79703 signer=SHA-256:97b8d56eba6d289c943742f25ccdb6c3e512d8e93ee0d496be38b4e2ee88e5b5 version=versionName=2.0.0 installed=Success launched=MainActivity source=7eb1f0e
