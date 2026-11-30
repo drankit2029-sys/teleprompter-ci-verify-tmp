@@ -618,8 +618,8 @@ def t02_clipboard(d: Device):
     if not goto_library(d):
         return False, "library not reached"
     before = script_count(d) or 0
-    # Empty clipboard check on API 33+ where `cmd clipboard` exists
-    has_cmd_clip = "Unknown" not in d.shell("cmd clipboard 2>&1 | head -n 1")
+    clip_help = d.shell("cmd clipboard help 2>&1 || true")
+    has_cmd_clip = "set" in clip_help and "Unknown" not in clip_help
     if has_cmd_clip:
         d.set_clipboard("")
         if not open_create_sheet(d):
@@ -627,6 +627,10 @@ def t02_clipboard(d: Device):
         d.tap_text("Paste from clipboard", exact=True)
         empty_seen = d.wait(lambda: d.has("Clipboard is empty", exact=False), timeout=6) is not None
         d.set_clipboard("Clipboard sample teleprompter line one.")
+        # Verify cmd clipboard actually wrote (Android 13+ may block background shell clipboard writes)
+        got = d.shell("cmd clipboard get 2>/dev/null || cmd clipboard get-text 2>/dev/null || true")
+        if "Clipboard sample" not in got:
+            raise SkipTest(f"shell clipboard write blocked on API {d.sdk} (empty_toast={empty_seen})")
         if not open_create_sheet(d):
             return False, "create sheet missing 2"
         d.tap_text("Paste from clipboard", exact=True)
@@ -656,8 +660,9 @@ def t03_create_and_persistence(d: Device):
     # Force-stop and verify persistence across process death
     d.shell(f"am force-stop {PKG}")
     time.sleep(0.8)
-    d.adb_cmd("shell", "am", "start", "-n", component())
-    if not d.wait(lambda: library_ready(d), timeout=15):
+    # Launch with -W so slow emulators finish Activity startup before polling UI.
+    d.adb_cmd("shell", "am", "start", "-W", "-n", component())
+    if not d.wait(lambda: library_ready(d), timeout=22):
         return False, "failed to relaunch after force-stop"
     ok = goto_editor(d, SCRIPT_TITLE) and d.has("Opening", exact=False) and not geom
     return ok, f"persisted_after_force_stop={ok}; geom={geom}"
@@ -704,17 +709,17 @@ def t04_editor_undo_find_cues(d: Device):
     if d.tap_desc("More script actions, including export and share", exact=True):
         if d.tap_text("Find/replace", exact=True):
             if d.wait(lambda: d.has("FIND AND REPLACE", exact=True), timeout=6):
-                d.write_field("Find", "world")
-                d.write_field("Replace with", "planet")
+                d.write_field("Find", "world", axis="vertical")
+                d.write_field("Replace with", "planet", axis="vertical")
                 d.hide_ime()
-                d.tap_text("Replace all", exact=True)
+                d.tap_text("Replace all", exact=True, axis="vertical")
                 time.sleep(0.5)
                 find_ok = d.has("planet", exact=False)
                 # Restore back to world
-                d.write_field("Find", "planet")
-                d.write_field("Replace with", "world")
+                d.write_field("Find", "planet", axis="vertical")
+                d.write_field("Replace with", "world", axis="vertical")
                 d.hide_ime()
-                d.tap_text("Replace all", exact=True)
+                d.tap_text("Replace all", exact=True, axis="vertical")
                 d.wait(lambda: d.has("Saved", exact=True), timeout=10)
     ok = cue_ok and undo_ok and find_ok
     return ok, f"cue_ok={cue_ok} ({summary}); undo_ok={undo_ok}; find_ok={find_ok}"

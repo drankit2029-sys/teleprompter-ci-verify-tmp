@@ -68,21 +68,7 @@ jobs:
           profile: pixel_5
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            set +e
-            mkdir -p ci-reports/api-${{ matrix.api-level }}
-            python3 scripts/ruthless_verify.py \
-              --serial emulator-5554 \
-              --label api-${{ matrix.api-level }} \
-              --adb adb \
-              --apk ci-artifacts/base/app-base-debug.apk \
-              --out ci-reports/api-${{ matrix.api-level }} \
-              --test-external-display
-            VERIFY_RC=$?
-            opencode run -m opencode/hy4-flash-free --auto \
-              "You are QA auditor on Android API ${{ matrix.api-level }} (emulator-5554 live via adb). Read FEATURE_INVENTORY.md, ci-reports/api-${{ matrix.api-level }}/REPORT.md, ci-reports/api-${{ matrix.api-level }}/layout_warnings.json, and logcat.txt. Inspect any FAIL/SKIP or layout warnings on the live emulator using adb + uiautomator dump, test PDF import or edge-case stage/overlay gestures, and write a concise ruthless audit to ci-reports/api-${{ matrix.api-level }}/OPENCODE_AUDIT.md." \
-              > ci-reports/api-${{ matrix.api-level }}/opencode_stdout.log 2>&1 || echo "opencode exit $?" >> ci-reports/api-${{ matrix.api-level }}/opencode_stdout.log
-            exit $VERIFY_RC
+          script: bash scripts/ci-run-cell.sh "api-${{ matrix.api-level }}" "ci-artifacts/base/app-base-debug.apk" 0 0 0 "--test-external-display"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -97,17 +83,17 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - { name: compact-320dp,          width: 480,  height: 800,  density: 240, a11y: false }
-          - { name: small-360dp,            width: 720,  height: 1280, density: 320, a11y: false }
-          - { name: tall-phone,             width: 1080, height: 2340, density: 420, a11y: false }
-          - { name: foldable-1x1,           width: 2106, height: 2106, density: 390, a11y: false }
-          - { name: foldable-folded-9x16,   width: 1053, height: 1872, density: 390, a11y: false }
-          - { name: foldable-4x3,           width: 2688, height: 2016, density: 420, a11y: false }
-          - { name: foldable-folded-10x16,  width: 1260, height: 2016, density: 420, a11y: false }
-          - { name: tablet-7,               width: 1200, height: 1920, density: 213, a11y: false }
-          - { name: tablet-10,              width: 1600, height: 2560, density: 240, a11y: false }
-          - { name: desktop-1080p,          width: 1920, height: 1080, density: 160, a11y: false }
-          - { name: a11y-2x-rtl,            width: 1080, height: 1920, density: 420, a11y: true  }
+          - { name: compact-320dp,          width: 480,  height: 800,  density: 240, extra: "" }
+          - { name: small-360dp,            width: 720,  height: 1280, density: 320, extra: "" }
+          - { name: tall-phone,             width: 1080, height: 2340, density: 420, extra: "" }
+          - { name: foldable-1x1,           width: 2106, height: 2106, density: 390, extra: "" }
+          - { name: foldable-folded-9x16,   width: 1053, height: 1872, density: 390, extra: "" }
+          - { name: foldable-4x3,           width: 2688, height: 2016, density: 420, extra: "" }
+          - { name: foldable-folded-10x16,  width: 1260, height: 2016, density: 420, extra: "" }
+          - { name: tablet-7,               width: 1200, height: 1920, density: 213, extra: "" }
+          - { name: tablet-10,              width: 1600, height: 2560, density: 240, extra: "" }
+          - { name: desktop-1080p,          width: 1920, height: 1080, density: 160, extra: "" }
+          - { name: a11y-2x-rtl,            width: 1080, height: 1920, density: 420, extra: "--test-a11y-rtl --test-external-display" }
     name: form-${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
@@ -135,28 +121,7 @@ jobs:
           profile: pixel_5
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            set +e
-            mkdir -p ci-reports/${{ matrix.name }}
-            EXTRA_FLAGS=""
-            if [ "${{ matrix.a11y }}" = "true" ]; then
-              EXTRA_FLAGS="--test-a11y-rtl --test-external-display"
-            fi
-            python3 scripts/ruthless_verify.py \
-              --serial emulator-5554 \
-              --label ${{ matrix.name }} \
-              --adb adb \
-              --apk ci-artifacts/agentOne/app-agentOne-debug.apk \
-              --out ci-reports/${{ matrix.name }} \
-              --width ${{ matrix.width }} \
-              --height ${{ matrix.height }} \
-              --density ${{ matrix.density }} \
-              $EXTRA_FLAGS
-            VERIFY_RC=$?
-            opencode run -m opencode/hy4-flash-free --auto \
-              "You are QA auditor on form factor ${{ matrix.name }} (${{ matrix.width }}x${{ matrix.height }} @${{ matrix.density }}dpi, API 34, emulator-5554 live via adb). Read FEATURE_INVENTORY.md, ci-reports/${{ matrix.name }}/REPORT.md, ci-reports/${{ matrix.name }}/layout_warnings.json, and logcat.txt. Inspect any FAIL/SKIP or layout clipping/overlap on the live emulator using adb + uiautomator dump (in both portrait and landscape), and write a concise ruthless audit to ci-reports/${{ matrix.name }}/OPENCODE_AUDIT.md." \
-              > ci-reports/${{ matrix.name }}/opencode_stdout.log 2>&1 || echo "opencode exit $?" >> ci-reports/${{ matrix.name }}/opencode_stdout.log
-            exit $VERIFY_RC
+          script: bash scripts/ci-run-cell.sh "${{ matrix.name }}" "ci-artifacts/agentOne/app-agentOne-debug.apk" "${{ matrix.width }}" "${{ matrix.height }}" "${{ matrix.density }}" "${{ matrix.extra }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
