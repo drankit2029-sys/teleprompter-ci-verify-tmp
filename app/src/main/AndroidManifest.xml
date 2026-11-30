@@ -69,6 +69,11 @@
             android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize"
             android:supportsPictureInPicture="true">
+            <layout
+                android:defaultWidth="1024dp"
+                android:defaultHeight="720dp"
+                android:minWidth="320dp"
+                android:minHeight="480dp" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -36,6 +36,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -517,8 +519,9 @@ class MainActivity : ComponentActivity() {
                             "script can float above the camera or any other app while you record. " +
                             "The overlay only draws text; it does not read or interact with other " +
                             "apps' content. You can stop it at any time from its notification. " +
-                             "If this device does not offer that permission, keep the full-screen " +
-                             "stage running instead — no system overlay is required.",
+                            "If this device does not offer that permission, keep the full-screen " +
+                            "stage running instead — no system overlay is required.",
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
                     )
                 },
                 confirmButton = {
@@ -551,6 +554,7 @@ class MainActivity : ComponentActivity() {
                             "memory on this device only — never saved, never uploaded. Capture " +
                             "stops when you stop the overlay. You can also continue with manual " +
                             "colors instead.",
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
                     )
                 },
                 confirmButton = {

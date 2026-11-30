@@ -696,42 +696,48 @@ private fun StagePanel(
                 onScrubEnd = onScrubEnd,
             )
             TransportRow()
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .semantics { isTraversalGroup = true },
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                tabs.forEachIndexed { index, tab ->
-                    val selected = tab == selectedTab
-                    if (selected) {
-                        NeoButton(
-                            onClick = { onSelectTab(index) },
-                            modifier = Modifier.weight(1f),
-                            contentPadding = tightPadding(),
-                        ) {
-                            Text(
-                                tab.label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelMedium,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            )
-                        }
-                    } else {
-                        NeoOutlinedButton(
-                            onClick = { onSelectTab(index) },
-                            modifier = Modifier.weight(1f),
-                            contentPadding = tightPadding(),
-                        ) {
-                            Text(
-                                tab.label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelMedium,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val scrollableTabs = maxWidth < 400.dp
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .then(if (scrollableTabs) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                            .padding(bottom = 2.dp)
+                            .semantics { isTraversalGroup = true },
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    tabs.forEachIndexed { index, tab ->
+                        val selected = tab == selectedTab
+                        val tabMod = if (scrollableTabs) Modifier.widthIn(min = 72.dp) else Modifier.weight(1f)
+                        if (selected) {
+                            NeoButton(
+                                onClick = { onSelectTab(index) },
+                                modifier = tabMod,
+                                contentPadding = tightPadding(),
+                            ) {
+                                Text(
+                                    tab.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                            }
+                        } else {
+                            NeoOutlinedButton(
+                                onClick = { onSelectTab(index) },
+                                modifier = tabMod,
+                                contentPadding = tightPadding(),
+                            ) {
+                                Text(
+                                    tab.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                            }
                         }
                     }
                 }
@@ -741,6 +747,7 @@ private fun StagePanel(
                     Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
+                        .padding(top = 6.dp)
                         .verticalScroll(contentScroll)
                         .wheelScroll(contentScroll),
                 verticalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 8.dp),
@@ -1691,9 +1698,9 @@ private fun ScrubControl(
             )
         onValueChange(quantized)
     }
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = A11y.MIN_TOUCH_TARGET_DP.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1709,6 +1716,7 @@ private fun ScrubControl(
                 color = MaterialTheme.colorScheme.secondary,
                 modifier =
                     Modifier
+                        .padding(horizontal = 8.dp, vertical = 10.dp)
                         .combinedClickable(
                             onClick = {
                                 inputText =
@@ -2308,7 +2316,10 @@ private fun CustomColourDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Box(
                     modifier =
                         Modifier

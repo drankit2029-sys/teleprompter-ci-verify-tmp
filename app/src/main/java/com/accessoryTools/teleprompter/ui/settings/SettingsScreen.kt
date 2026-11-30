@@ -641,6 +641,7 @@ private fun AboutCard(
                         "memory and are never saved or transmitted.\n\n" +
                         "Removing the app removes its private scripts. Export a backup first " +
                         "if you want to keep them. Full policy: ${AppInfo.PRIVACY_POLICY_URL}",
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
             },
         )
@@ -671,6 +672,7 @@ private fun AboutCard(
                         "under Google's SDK terms.\n\n" +
                         "Android is a trademark of Google LLC. No analytics or third-party " +
                         "tracking SDKs are included.",
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
             },
         )

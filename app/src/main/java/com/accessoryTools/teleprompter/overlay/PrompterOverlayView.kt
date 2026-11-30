@@ -9,16 +9,24 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.graphics.text.LineBreaker
 import android.text.Layout
+import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.view.MotionEvent
 import android.view.View
+import com.accessoryTools.teleprompter.data.CueType
 import com.accessoryTools.teleprompter.data.OverlayArea
 import com.accessoryTools.teleprompter.data.StageAlignment
 import com.accessoryTools.teleprompter.data.StageFont
 import com.accessoryTools.teleprompter.data.StageWeight
+import com.accessoryTools.teleprompter.data.parseCues
 import com.accessoryTools.teleprompter.prompter.PrompterSession
 import com.accessoryTools.teleprompter.prompter.StageTypefaces
 import com.accessoryTools.teleprompter.prompter.WordWrap
@@ -155,6 +163,10 @@ class PrompterOverlayView(
     private var layoutWeight = StageWeight.MEDIUM
     private var layoutAlignment = StageAlignment.CENTER
     private var layoutCustomFontFile: String? = null
+    private var layoutNotesHidden = false
+    private var layoutLetterSpacingEm = 0f
+    private var layoutTextOutline = false
+    private var layoutTextColorArgb = 0
     private var layoutScript = ""
     private var layoutArea: RectF? = null
     private var maskShader: LinearGradient? = null
@@ -249,6 +261,7 @@ class PrompterOverlayView(
         }
         val area = currentAreaRect()
         val currentFontSize = PrompterSession.fontSizeSp
+        val textColor = PrompterSession.effectiveTextColorArgb
         if (layoutWidth != width ||
             layoutArea != area ||
             layoutFontSizeSp != currentFontSize ||
@@ -258,6 +271,10 @@ class PrompterOverlayView(
             layoutWeight != PrompterSession.stageWeight ||
             layoutAlignment != PrompterSession.stageAlignment ||
             layoutCustomFontFile != PrompterSession.customFontFile ||
+            layoutNotesHidden != PrompterSession.notesHidden ||
+            layoutLetterSpacingEm != PrompterSession.letterSpacingEm ||
+            layoutTextOutline != PrompterSession.textOutline ||
+            layoutTextColorArgb != textColor ||
             layoutScript != PrompterSession.script
         ) {
             rebuildLayout(width)
@@ -267,13 +284,14 @@ class PrompterOverlayView(
         val contentHeight = layout.height.toFloat()
         PrompterSession.updateLayout(contentHeight, area.height())
 
-        val textColor = PrompterSession.effectiveTextColorArgb
         fillPaint.color = textColor
         outlinePaint.color = PrompterSession.effectiveOutlineColorArgb
 
         // Soft translucent scrim behind the reading window keeps text readable
         // over busy wallpapers, app icons, and bright camera scenes.
-        drawReadingScrim(canvas, area, textColor)
+        if (PrompterSession.readingScrim) {
+            drawReadingScrim(canvas, area, textColor)
+        }
 
         val translateY = area.top + area.height() * PrompterSession.focusFraction - PrompterSession.offsetPx
         val mirrorHorizontal = PrompterSession.mirrorHorizontal
@@ -520,15 +538,20 @@ class PrompterOverlayView(
         outlinePaint.textSize = fontSizePx
         fillPaint.isFakeBoldText = PrompterSession.stageWeight == StageWeight.BOLD
         outlinePaint.isFakeBoldText = PrompterSession.stageWeight == StageWeight.BOLD
+        fillPaint.letterSpacing = PrompterSession.letterSpacingEm
+        outlinePaint.letterSpacing = PrompterSession.letterSpacingEm
+        outlinePaint.strokeWidth = (if (PrompterSession.textOutline) 4.4f else 2.8f) * density
         val text = PrompterSession.script
-        val wrappedText =
-            WordWrap.wrap(
-                text = text,
-                maxWidth = (availableWidth - 1f).coerceAtLeast(1f),
-                measure = { value -> fillPaint.measureText(value, 0, value.length) },
+        val textColor = PrompterSession.effectiveTextColorArgb
+        val styledText =
+            buildCueSpannable(
+                script = text,
+                textColor = textColor,
+                notesHidden = PrompterSession.notesHidden,
+                maxWidthPx = (availableWidth - 1f).coerceAtLeast(1f),
             )
-        fillLayout = buildLayout(wrappedText, availableWidth, fillPaint)
-        outlineLayout = buildLayout(wrappedText, availableWidth, outlinePaint)
+        fillLayout = buildLayout(styledText, availableWidth, fillPaint)
+        outlineLayout = buildLayout(styledText, availableWidth, outlinePaint)
         layoutWidth = viewWidth
         layoutFontSizeSp = PrompterSession.fontSizeSp
         layoutLineSpacing = PrompterSession.lineSpacing
@@ -537,6 +560,10 @@ class PrompterOverlayView(
         layoutWeight = PrompterSession.stageWeight
         layoutAlignment = PrompterSession.stageAlignment
         layoutCustomFontFile = PrompterSession.customFontFile
+        layoutNotesHidden = PrompterSession.notesHidden
+        layoutLetterSpacingEm = PrompterSession.letterSpacingEm
+        layoutTextOutline = PrompterSession.textOutline
+        layoutTextColorArgb = textColor
         layoutScript = text
         layoutArea = area
         maskShader = null
@@ -547,8 +574,116 @@ class PrompterOverlayView(
         invalidate()
     }
 
+    private fun buildCueSpannable(
+        script: String,
+        textColor: Int,
+        notesHidden: Boolean,
+        maxWidthPx: Float,
+    ): CharSequence {
+        if (script.isEmpty()) return ""
+        val cues = parseCues(script)
+        val hidden = BooleanArray(script.length)
+        val spanKinds = arrayOfNulls<Int>(script.length)
+        cues.forEach { cue ->
+            when (cue.type) {
+                CueType.PAUSE -> {
+                    for (i in cue.offset.coerceAtLeast(0) until cue.markerEndOffset.coerceAtMost(hidden.size)) {
+                        hidden[i] = true
+                    }
+                }
+                CueType.NOTE -> {
+                    for (i in cue.offset.coerceAtLeast(0) until cue.markerEndOffset.coerceAtMost(hidden.size)) {
+                        hidden[i] = true
+                    }
+                    val from = cue.markerEndOffset.coerceAtMost(script.length)
+                    val to = cue.endOffset.coerceAtMost(script.length)
+                    for (i in from until to) {
+                        if (notesHidden) hidden[i] = true else spanKinds[i] = 1
+                    }
+                }
+                CueType.HEADING -> {
+                    for (i in cue.offset.coerceAtLeast(0) until cue.markerEndOffset.coerceAtMost(hidden.size)) {
+                        hidden[i] = true
+                    }
+                    for (i in cue.markerEndOffset.coerceAtMost(script.length) until cue.endOffset.coerceAtMost(script.length)) {
+                        spanKinds[i] = 2
+                    }
+                }
+                CueType.BOLD -> {
+                    for (i in cue.offset.coerceAtLeast(0) until cue.markerEndOffset.coerceAtMost(hidden.size)) {
+                        hidden[i] = true
+                    }
+                    val closeStart = (cue.endOffset - 2).coerceAtLeast(cue.markerEndOffset)
+                    for (i in closeStart until cue.endOffset.coerceAtMost(hidden.size)) {
+                        hidden[i] = true
+                    }
+                    for (i in cue.markerEndOffset.coerceAtMost(script.length) until closeStart.coerceAtMost(script.length)) {
+                        spanKinds[i] = 3
+                    }
+                }
+            }
+        }
+        val display = StringBuilder(script.length)
+        val rawRanges = mutableListOf<Triple<Int, Int, Int>>()
+        var curKind: Int? = null
+        var curStart = 0
+        for (i in script.indices) {
+            if (hidden[i]) {
+                if (curKind != null) {
+                    rawRanges += Triple(curStart, display.length, curKind)
+                    curKind = null
+                }
+                continue
+            }
+            val nextKind = spanKinds[i]
+            if (nextKind != curKind) {
+                if (curKind != null) rawRanges += Triple(curStart, display.length, curKind)
+                curKind = nextKind
+                curStart = display.length
+            }
+            display.append(script[i])
+        }
+        if (curKind != null) rawRanges += Triple(curStart, display.length, curKind)
+        val displayStr = display.toString()
+        val wrapped =
+            WordWrap.wrapWithMapping(
+                text = displayStr,
+                maxWidth = maxWidthPx,
+                measure = { value -> fillPaint.measureText(value, 0, value.length) },
+            )
+        val minOut = IntArray(displayStr.length + 1) { Int.MAX_VALUE }
+        val maxOut = IntArray(displayStr.length + 1) { -1 }
+        wrapped.sourceOf.forEachIndexed { outIdx, src ->
+            if (src in 0 until displayStr.length) {
+                if (outIdx < minOut[src]) minOut[src] = outIdx
+                if (outIdx > maxOut[src]) maxOut[src] = outIdx
+            }
+        }
+        val dimmedColor = Color.argb(82, Color.red(textColor), Color.green(textColor), Color.blue(textColor))
+        val builder = SpannableStringBuilder(wrapped.text)
+        rawRanges.forEach { (from, to, kind) ->
+            var mn = Int.MAX_VALUE
+            var mx = -1
+            for (src in from until to) {
+                if (minOut[src] < mn) mn = minOut[src]
+                if (maxOut[src] > mx) mx = maxOut[src]
+            }
+            if (mn <= mx) {
+                when (kind) {
+                    1 -> builder.setSpan(ForegroundColorSpan(dimmedColor), mn, mx + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    2 -> {
+                        builder.setSpan(StyleSpan(Typeface.BOLD), mn, mx + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        builder.setSpan(RelativeSizeSpan(1.22f), mn, mx + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    3 -> builder.setSpan(StyleSpan(Typeface.BOLD), mn, mx + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+        }
+        return builder
+    }
+
     private fun buildLayout(
-        text: String,
+        text: CharSequence,
         availableWidth: Int,
         paint: TextPaint,
     ): StaticLayout {

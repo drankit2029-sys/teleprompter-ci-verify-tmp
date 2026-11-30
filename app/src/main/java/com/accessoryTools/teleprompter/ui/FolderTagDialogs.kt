@@ -3,9 +3,10 @@ package com.accessoryTools.teleprompter.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
@@ -46,7 +47,7 @@ fun MoveToFolderDialog(
         title = { Text("Move to folder", modifier = Modifier.semantics { heading() }) },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
@@ -85,7 +86,10 @@ fun MoveToFolderDialog(
             ) { Text("Save") }
         },
         dismissButton = {
-            Row {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 NeoButton(
                     tone = NeoButtonTone.Danger,
                     onClick = { onSave(null) },
@@ -120,7 +124,7 @@ fun EditTagsDialog(
         title = { Text("Edit tags", modifier = Modifier.semantics { heading() }) },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (script.tags.isNotEmpty()) {
@@ -192,7 +196,7 @@ fun NewFolderDialog(
         title = { Text("New folder", modifier = Modifier.semantics { heading() }) },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(

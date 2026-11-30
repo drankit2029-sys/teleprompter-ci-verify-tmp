@@ -24,17 +24,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -102,6 +105,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.accessoryTools.teleprompter.BuildConfig
 import com.accessoryTools.teleprompter.ads.BannerAdSlot
 import com.accessoryTools.teleprompter.data.LibrarySort
 import com.accessoryTools.teleprompter.data.Script
@@ -357,10 +361,23 @@ fun LibraryScreen(
         },
         floatingActionButton = {
             if (!shortLandscape) {
-                NeoFab(
-                    busy = importing || pasting,
-                    onClick = { showCreateSheet = true },
-                )
+                Box(
+                    modifier =
+                        if (BuildConfig.AD_FREE) {
+                            Modifier.windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(
+                                    WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
+                                ),
+                            )
+                        } else {
+                            Modifier
+                        },
+                ) {
+                    NeoFab(
+                        busy = importing || pasting,
+                        onClick = { showCreateSheet = true },
+                    )
+                }
             }
         },
     ) { innerPadding ->
@@ -1377,9 +1394,10 @@ private fun NeoFab(
                     .clip(shape)
                     .background(Neo.Yellow)
                     .a11yFocusRing()
-                    .clickable(role = Role.Button, enabled = !busy, onClick = onClick)
-                    .padding(horizontal = 18.dp, vertical = 12.dp)
-                    .semantics { contentDescription = "Create, paste, or import a script" },
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "Create, paste, or import a script"
+                    }.clickable(role = Role.Button, enabled = !busy, onClick = onClick)
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

@@ -254,7 +254,7 @@ fun EditorScreen(
             newContent.isNotEmpty() &&
                 newContent.last().isWhitespace() &&
                 (content.isEmpty() || !content.last().isWhitespace())
-        if (endsWord || now - lastUndoPushMillis >= 350L) {
+        if (endsWord || now - lastUndoPushMillis >= 750L) {
             undoStack = trimmedHistory(undoStack + content)
             lastUndoPushMillis = now
         }
