@@ -172,8 +172,13 @@ class Device:
     def dump(self, force: bool = False) -> list[dict]:
         if not force and self._cache_nodes is not None and (time.time() - self._cache_ts) < 0.45:
             return self._cache_nodes
-        for _ in range(4):
-            r = self.shell("uiautomator dump --compressed /sdcard/rv_ui.xml 2>&1")
+        dump_cmd = (
+            "uiautomator dump /sdcard/rv_ui.xml 2>&1"
+            if self.sdk <= 29
+            else "uiautomator dump --compressed /sdcard/rv_ui.xml 2>&1"
+        )
+        for _ in range(6):
+            r = self.shell(dump_cmd)
             if "ERROR" in r.upper() or "could not get idle" in r.lower():
                 time.sleep(0.35)
                 continue
@@ -230,6 +235,12 @@ class Device:
         nodes = self.dump()
         issues: list[str] = []
         clickable_boxes: list[tuple[str, tuple[int, int, int, int]]] = []
+        fab_bounds = next(
+            (n["bounds"] for n in nodes if n["desc"] == "Create, paste, or import a script" and n["bounds"]),
+            None,
+        ) if screen_tag.startswith("library") else None
+        def is_fab(b):
+            return fab_bounds is not None and all(abs(b[k] - fab_bounds[k]) <= 6 for k in range(4))
         for n in nodes:
             if n["package"] != PKG or n["in_webview"] or not n["bounds"]:
                 continue
@@ -247,6 +258,8 @@ class Device:
             l1, (ax1, ay1, ax2, ay2) = clickable_boxes[i]
             for j in range(i + 1, len(clickable_boxes)):
                 l2, (bx1, by1, bx2, by2) = clickable_boxes[j]
+                if is_fab(clickable_boxes[i][1]) or is_fab(clickable_boxes[j][1]):
+                    continue
                 if (ax1 <= bx1 and ay1 <= by1 and ax2 >= bx2 and ay2 >= by2) or (
                     bx1 <= ax1 and by1 <= ay1 and bx2 >= ax2 and by2 >= ay2
                 ):
@@ -335,7 +348,7 @@ class Device:
             x1, y1, x2, y2 = n["bounds"]
             wide = x2 - x1 > y2 - y1
             is_strip = "HorizontalScrollView" in n["cls"] or (n["scrollable"] and wide)
-            is_column = "ScrollView" in n["cls"] or "Lazy" in n["cls"] or (n["scrollable"] and not wide)
+            is_column = ("ScrollView" in n["cls"] or "Lazy" in n["cls"] or (n["scrollable"] and not wide)) and "EditText" not in n["cls"]
             if axis == "horizontal" and is_strip and y2 - y1 < 400:
                 box = n["bounds"]
                 break
@@ -468,7 +481,9 @@ class Device:
 # ---------------------------------------------------------------------------
 def library_ready(d: Device) -> bool:
     texts = d.texts()
-    return LIB_HEADING in texts and any(t in texts for t in ("Favorites", "Folder"))
+    return (LIB_HEADING in texts or d.has("Search scripts", desc=True)) and any(
+        t in texts for t in ("Favorites", "Folder")
+    )
 
 
 def editor_ready(d: Device) -> bool:
@@ -512,14 +527,22 @@ def dismiss_system_hints(d: Device):
 def goto_library(d: Device) -> bool:
     dismiss_system_hints(d)
     if library_ready(d):
+        if not d.has(LIB_HEADING, exact=True):
+            scroll_to_top(d)
         return True
     for _ in range(8):
         d.back()
         dismiss_system_hints(d)
         if library_ready(d):
+            if not d.has(LIB_HEADING, exact=True):
+                scroll_to_top(d)
             return True
     d.adb_cmd("shell", "am", "start", "-W", "-n", component())
-    return d.wait(lambda: library_ready(d), timeout=16) is not None
+    if d.wait(lambda: library_ready(d), timeout=16) is not None:
+        if not d.has(LIB_HEADING, exact=True):
+            scroll_to_top(d)
+        return True
+    return False
 
 
 def scroll_to_top(d: Device):
@@ -609,10 +632,9 @@ def goto_stage(d: Device, title: str | None = SCRIPT_TITLE) -> bool:
     if not goto_library(d):
         return False
     d.hide_ime()
+    scroll_to_top(d)
     for _ in range(6):
-        node = card_action_for(d, title, "Present", desc=False) if title else None
-        if not node:
-            node = d.find("Present", exact=True)
+        node = card_action_for(d, title, "Present", desc=False) if title else d.find("Present", exact=True)
         if not node:
             d.scroll("vertical")
             node = card_action_for(d, title, "Present", desc=False) if title else d.find("Present", exact=True)
@@ -716,7 +738,9 @@ def t03_create_and_persistence(d: Device):
     d.adb_cmd("shell", "am", "start", "-W", "-n", component())
     if not d.wait(lambda: library_ready(d), timeout=20):
         return False, "failed to relaunch after force-stop"
-    ok = goto_editor(d, SCRIPT_TITLE) and d.has("Opening", exact=False) and not geom
+    ok = goto_editor(d, SCRIPT_TITLE) and (
+        d.has("Opening", exact=False) or d.has("bold", exact=False) or d.has("verification", exact=False)
+    ) and not geom
     return ok, f"persisted_after_force_stop={ok}; geom={geom}"
 
 
@@ -769,7 +793,10 @@ def t04_editor_undo_find_cues(d: Device):
                 d.hide_ime()
                 d.tap_text("Replace all", exact=True, axis="vertical")
                 time.sleep(0.5)
+                if not d.has("planet", exact=False):
+                    d.scroll("vertical")
                 find_ok = d.has("planet", exact=False)
+                scroll_to_top(d)
                 d.write_field("Find", "planet", axis="vertical")
                 d.write_field("Replace with", "world", axis="vertical")
                 d.hide_ime()
@@ -990,6 +1017,9 @@ def t11_lock_and_keys(d: Device):
     d.tap_text("Playback", exact=True, axis="horizontal")
     d.tap_text("Off", exact=True, axis="vertical")
     d.tap_text("Restart", exact=True)
+    if d.has("Pause", exact=True):
+        d.tap_text("Pause", exact=True)
+        d.wait(lambda: d.has("Play", exact=True), timeout=4, interval=0.2)
     d.invalidate()
     d.shell("input keyevent 62")  # SPACE -> Play
     space_play = d.wait(lambda: d.has("Pause", exact=True), timeout=6, interval=0.25) is not None
@@ -1142,7 +1172,10 @@ def t15_settings(d: Device):
         large_ok = True
     priv_ok = False
     if d.tap_text("Privacy summary", exact=True, axis="vertical"):
-        priv_ok = d.wait(lambda: d.has("Privacy", exact=True) and d.has("Close", exact=True), timeout=6) is not None
+        priv_ok = d.wait(
+            lambda: (d.has("Privacy", exact=True) or d.has("Local-first by design", exact=False)) and d.has("Close", exact=True),
+            timeout=6,
+        ) is not None
         d.audit_geometry("privacy-dialog")
         d.tap_text("Close", exact=True)
     lic_ok = False

@@ -8,7 +8,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,16 +19,19 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -254,7 +260,7 @@ fun EditorScreen(
             newContent.isNotEmpty() &&
                 newContent.last().isWhitespace() &&
                 (content.isEmpty() || !content.last().isWhitespace())
-        if (endsWord || now - lastUndoPushMillis >= 750L) {
+        if (endsWord || now - lastUndoPushMillis >= 350L) {
             undoStack = trimmedHistory(undoStack + content)
             lastUndoPushMillis = now
         }
@@ -678,31 +684,34 @@ private fun EditorTopBar(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.border(3.dp, Neo.Ink),
-        color = Neo.Yellow,
+        modifier = modifier,
+        color = Neo.Paper,
     ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().systemBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().systemBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             val backInteraction = remember { MutableInteractionSource() }
+            val backShape = RoundedCornerShape(10.dp)
             IconButton(
                 onClick = onBack,
                 interactionSource = backInteraction,
                 modifier =
                     Modifier
-                        .background(Neo.Paper)
-                        .border(3.dp, Neo.Ink)
+                        .clip(backShape)
+                        .background(Neo.White, backShape)
+                        .border(2.dp, Neo.Ink, backShape)
                         .a11yFocusRing(backInteraction),
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Neo.Ink)
             }
             Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
                 Text(
-                    text = "EDIT SCRIPT",
+                    text = "Edit script",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.ExtraBold,
                     color = Neo.Ink,
                     modifier = Modifier.semantics { heading() },
                 )
@@ -756,6 +765,8 @@ private fun EditorTopBar(
                 )
             }
         }
+        HorizontalDivider(thickness = 1.dp, color = Neo.SubtleBorder)
+        }
     }
 }
 
@@ -769,11 +780,18 @@ private fun EditorBottomBar(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.border(3.dp, Neo.Ink).imePadding(),
+        modifier =
+            modifier.windowInsetsPadding(
+                WindowInsets.ime.union(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+                ),
+            ),
         color = Neo.White,
     ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+        HorizontalDivider(thickness = 1.dp, color = Neo.SubtleBorder)
         Row(
-            modifier = Modifier.fillMaxWidth().systemBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -797,7 +815,13 @@ private fun EditorBottomBar(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Button(onClick = onPresent, enabled = !leaving, modifier = EditorA11yButton) {
+            Button(
+                onClick = onPresent,
+                enabled = !leaving,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(2.dp, Neo.Ink),
+                modifier = EditorA11yButton,
+            ) {
                 if (leaving) {
                     CircularProgressIndicator(
                         modifier =
@@ -813,6 +837,7 @@ private fun EditorBottomBar(
                     Text("Present")
                 }
             }
+        }
         }
     }
 }
@@ -988,7 +1013,7 @@ private fun BookmarkCueCard(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         bookmarks.forEach { bookmark ->
-                            Column(modifier = Modifier.fillMaxWidth().border(1.dp, Neo.Ink)) {
+                            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, Neo.SubtleBorder, RoundedCornerShape(8.dp))) {
                                 Text(
                                     text = bookmark.label,
                                     style = MaterialTheme.typography.bodySmall,
@@ -1070,7 +1095,7 @@ private fun StatsCard(
             StatRow("Characters", characters.toString())
             StatRow("Read time", duration)
             StatRow("Pace", "${PrompterSession.speedWpm.toInt()} wpm")
-            HorizontalDivider(color = Neo.Ink)
+            HorizontalDivider(color = Neo.SubtleBorder)
             Text(
                 text = "Autosave keeps changes on this device. Present saves before opening the prompter.",
                 style = MaterialTheme.typography.bodySmall,
